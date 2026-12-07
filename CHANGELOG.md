@@ -7,6 +7,16 @@ container release versions are tracked separately.
 
 ## [Unreleased]
 
+## [1.1.0-rc.1] - 2026-12-07
+
+- Published 2026-12-07 (11:02 UTC), source commit [`cb4a803f6056c1df7500c0d915fb2443f47796ba`](https://github.com/ridgarou/alexa-mcp/commit/cb4a803f6056c1df7500c0d915fb2443f47796ba).
+- [Manual publication workflow 47805851378](https://github.com/ridgarou/alexa-mcp/actions/runs/47805851378) passed.
+- Tag: `ghcr.io/ridgarou/alexa-mcp:1.1.0-rc.1`.
+- Immutable image: `ghcr.io/ridgarou/alexa-mcp@sha256:c7b6e6e90a315bf73587fd8139d157aea59fa326e58d0db34865513765bf1e71`.
+- Linux amd64 child manifest: `sha256:b78dce87e3912083ad1987adcd37e40978a40163ffb07f7a54b031cd188cceb7`.
+- 35/35 tests, synthetic HTTP and stdio checks, Compose isolation, zero npm vulnerabilities; Trivy: 46 high findings without available fixes, zero critical and zero fixable findings. Registry push and authenticated manifest inspection passed.
+- Anonymous pull, supervised live inventory, real gateway compatibility, renewal and egress acceptance are pending. This is not a stable release.
+
 ### Added
 
 - Prepare 1.1.0-rc.1: opt-in native stateless Streamable HTTP, private bearer token, Host/Origin checks, bounded requests, shared Alexa connection and read-only enforcement. Preserve default stdio and lifecycle fixes. Gateway/egress and live acceptance are pending.
