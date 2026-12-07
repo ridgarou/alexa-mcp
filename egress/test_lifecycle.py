@@ -66,7 +66,7 @@ def trial(mode, action, expected, marker=None):
                     response.extend(chunk)
                 reply = json.loads(response.split(b"\n", 1)[0])
                 assert reply["id"] == 1
-                assert reply["result"]["serverInfo"]["version"] == "1.0.1-rc.1"
+                assert reply["result"]["serverInfo"]["version"] == "1.1.0-rc.1"
             elif action == "proxy":
                 cid = command(DOCKER + ["ps", "-q", "--filter", PROJECT,
                     "--filter", "label=com.docker.compose.service=AlexaEgress"])
