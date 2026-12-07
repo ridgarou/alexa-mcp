@@ -7,7 +7,7 @@ container release versions are tracked separately.
 
 ## [Unreleased]
 
-- Document the supervised AgentGateway 1.7.0 integration, exact internal Host compatibility and four successful live read checks; retain pending security and renewal gates. Documentation only, no image change.
+- Document the supervised AgentGateway 1.7.0 integration, exact internal Host compatibility and four successful live read checks and negative authorization checks; retain pending security and renewal gates. Documentation only, no image change.
 
 ## [1.1.0-rc.1] - 2026-12-07
 

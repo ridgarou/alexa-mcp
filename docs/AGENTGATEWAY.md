@@ -89,18 +89,16 @@ Published 1.1.0-rc.1 with AgentGateway 1.7.0:
   notification returned HTTP 202. Exactly four approved tools listed.
 - All four approved live read operations succeeded with stored credentials,
   including retrieval of one existing routine and matching its ID.
-- Direct invocation of a tool outside the allowlist was rejected with
-  HTTP 400. The exact client error was not retained by the test script.
-  AgentGateway v1.7.0's `Error::external_message` intentionally maps
-  authorization denial to `unknown resource`. Check that exact message
-  in a repeat denial-only test; do not infer authorization from a generic
-  400 response alone.
+- Repeat negative authorization test: direct invocation of an existing
+  tool outside the allowlist and of a nonexistent tool both returned
+  HTTP 400 with `unknown resource`. Both checks passed. AgentGateway
+  v1.7.0 intentionally masks authorization denials with this message.
 - Credential file retained mode 0600 and UID/GID 1000:1000 after tests.
   File metadata changed; this is not proof of natural periodic renewal.
 - No inventory, routine details, credential bytes or private host
   topology are included in this public evidence.
 
-Remaining gates: precise negative-call result, verification of gateway
+Remaining gates: verification of gateway
 request log privacy, longer-duration lifecycle and natural renewal,
 digest/anonymous-pull acceptance where required, and enforced egress.
 The experimental egress manager currently assumes a stdio session with
