@@ -406,8 +406,8 @@ renewal observation does not block independent egress development.
 
 ## ADR-015 — Guarded HTTP ingress (development stage)
 
-**Date:** 2026-12-07 · **Status:** Proposed; policy generator and synthetic
-unit tests only. Not a runnable HTTP egress deployment.
+**Date:** 2026-12-07 · **Status:** Candidate implementation; isolated HTTP rules passed synthetic CI;
+manager HTTP integration and host acceptance require new validation.
 
 Reconcile the independent draft with current develop and the published
 1.1.0-rc.1 candidate, preserving the existing stdio mode. Use the same
@@ -422,7 +422,7 @@ Keep the existing private proxy-only TCP 3128 path and explicit DNS drops.
 Never attach the proxy to the gateway network. Both host and namespace
 rules must be scoped and default-deny within guarded interfaces.
 
-The next implementation must verify exact network membership, peer identity,
+The candidate manager checks exact network membership, peer identity,
 mounts, source/destination addresses and application listener binding,
 guard-before-process startup, failure cleanup and rollback. Use a separate
 HTTP supervisor; do not treat stdin EOF as HTTP lifecycle control. No

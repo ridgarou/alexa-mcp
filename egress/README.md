@@ -290,3 +290,35 @@ No stable egress release or agent access approved.
 A destination allowlist is not a method/path allowlist. CONNECT does not
 inspect Amazon requests or guarantee a read-only Amazon account. See the
 [threat model](THREAT_MODEL.md) before considering it a security boundary.
+
+## Guarded HTTP mode (candidate; host acceptance pending)
+
+Do not run the HTTP Compose override manually. The manager now accepts
+`check --http --amazon` (synthetic credentials/token, one allowed TLS check)
+and `run --http` (supervised live session). Complete the optional HTTP
+configuration group in .env. The trusted gateway must already be attached
+to a dedicated internal IPv4 bridge named `alexa-mcp-ingress` with
+`com.docker.network.bridge.name=br-alexa-mcp` and
+`com.docker.network.bridge.gateway_mode_ipv4=isolated`, at its exact
+configured address. No other peer may be attached. Choose disjoint local
+subnets. The external ingress network is operator-owned and is not removed
+by manager cleanup. Keep the gateway's existing client authentication,
+authorization, loopback publication and SQLite privacy policy.
+
+The backend token must be an existing 64-byte lowercase hex regular
+file, UID/GID 1000:1000, mode 0600, under root-controlled ancestors.
+Only the read-only backend token mount is added. A separate copy for
+the gateway and its independent client credential remain operator-managed.
+The manager checks the gateway identity, runtime restrictions and peer
+membership before and after creating the inert backend, then installs
+namespace rules before starting Squid and the app. A local readiness
+probe enters only the gateway network namespace and checks missing and
+valid backend credentials without contacting Amazon. HTTP supervision
+does not depend on stdin. Unexpected app/proxy exit or observed ingress
+membership change ends the session and removes the guarded containers
+before the firewall. No automatic restart or system service is installed.
+
+Existing installation directories require a reviewed upgrade; the fresh
+installer intentionally refuses to overwrite them. Stop the old AlexaMCP
+before using real credentials. Do not start the old and guarded services
+together. Do not deploy this candidate before CI and host acceptance.

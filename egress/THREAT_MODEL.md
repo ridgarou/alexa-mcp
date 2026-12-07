@@ -71,3 +71,10 @@ retains a default-deny namespace and cannot initiate new ingress connections.
 This requires exact peer membership checks and gateway identity, separate
 startup/lifecycle supervision and runtime probes before enabling HTTP.
 The policy generator tests are not evidence of deployed enforcement.
+
+The candidate HTTP launcher now checks a dedicated external isolated
+ingress bridge and gateway peer identity at startup and periodically
+during the supervised session. This is not a continuous policy-integrity
+monitor. A root or Docker administrator can still change topology or
+guards; no arbitrary agent access to the host manager is permitted.
+The gateway's other networks remain outside the egress component scope.

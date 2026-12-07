@@ -17,10 +17,12 @@ STATE = Path("/run/alexa-egress-manager")
 LAYOUT = {
     MANAGER: {"run.py": "run.py", "policy.py": "policy.py",
               "supervisor.py": "supervisor.py",
-              "probe.mjs": "probe.mjs", "readiness.mjs": "readiness.mjs"},
+              "probe.mjs": "probe.mjs", "readiness.mjs": "readiness.mjs",
+              "http_probe.py": "http_probe.py"},
     CONFIG: {".env.example": ".env.example"},
     STACK: {"Dockerfile": "Dockerfile", ".dockerignore": ".dockerignore",
-            "compose.yml": "AlexaEgress.yml", "squid.conf.template": "squid.conf.template",
+            "compose.yml": "AlexaEgress.yml", "compose.http.yml": "AlexaEgress.http.yml",
+            "squid.conf.template": "squid.conf.template",
             "allowed-domains.txt": "allowed-domains.txt",
             "README.md": "README.md", "THREAT_MODEL.md": "THREAT_MODEL.md"},
 }

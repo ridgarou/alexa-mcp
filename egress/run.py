@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Root-only, on-demand guarded stdio launcher. No Docker socket in either container."""
+"""Root-only guarded stdio/HTTP launcher. No Docker socket in either container."""
 import argparse
 import contextlib
 import fcntl
@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import signal
 import stat
 import subprocess
@@ -18,7 +19,7 @@ import shutil
 
 from supervisor import supervise
 
-from policy import (TABLE, PRIVATE_BR, OUTBOUND_BR, BLOCKED, DNS,
+from policy import (TABLE, PRIVATE_BR, OUTBOUND_BR, INGRESS_BR, BLOCKED, DNS,
                     host_policy, namespace_policy, validate_networks, validate_domains,
                     dns_denial_evidence)
 
@@ -26,6 +27,7 @@ ROOT = Path("/opt/alexa-egress-manager")
 CONFIG = Path("/etc/alexa-egress-manager")
 STACK = Path("/opt/containers-data/AlexaEgress")
 PROJECT = "alexa-egress"
+INGRESS_NETWORK = "alexa-mcp-ingress"
 STATE = Path("/run/alexa-egress-manager")
 DOCKER = ["docker", "--host", "unix:///var/run/docker.sock"]
 ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bin",
@@ -36,6 +38,10 @@ ALEXA_MCP_AMAZON_PAGE ALEXA_MCP_ACCEPT_LANGUAGE ALEXA_MCP_PROXY_LANGUAGE
 ALEXA_PRIVATE_SUBNET ALEXA_MCP_PRIVATE_IP ALEXA_PROXY_PRIVATE_IP
 ALEXA_EGRESS_SUBNET ALEXA_PROXY_EGRESS_IP ALEXA_EGRESS_GATEWAY
 ALEXA_EGRESS_UPLINK
+""".split())
+HTTP_KEYS = set("""
+ALEXA_HTTP_INGRESS_SUBNET ALEXA_HTTP_APP_IP ALEXA_HTTP_GATEWAY_IP
+ALEXA_HTTP_GATEWAY_CONTAINER ALEXA_HTTP_TOKEN_FILE
 """.split())
 IMAGE = re.compile(r"(?:sha256:[0-9a-f]{64}|[a-z0-9./:_-]+@sha256:[0-9a-f]{64})\Z")
 cleaning = False
@@ -66,7 +72,7 @@ def trusted_file(path, private=False):
             or (stat.S_IMODE(st.st_mode) != 0o600 if private else st.st_mode & 0o022)):
         raise RuntimeError("Untrusted launcher/configuration file")
 
-def load_env():
+def load_env(http=False):
     trusted_file(CONFIG / ".env", private=True)
     env = {}
     for raw in (CONFIG / ".env").read_text().splitlines():
@@ -74,11 +80,16 @@ def load_env():
         if not line or line.startswith("#"):
             continue
         key, sep, value = line.partition("=")
-        if not sep or key not in KEYS or key in env or not value or any(c.isspace() for c in value) or any(c in value for c in "$'\"\\`"):
+        if not sep or key not in KEYS | HTTP_KEYS or key in env or not value or any(c.isspace() for c in value) or any(c in value for c in "$'\"\\`"):
             raise ValueError("Invalid .env entry")
         env[key] = value
-    if set(env) != KEYS:
-        raise ValueError("Missing .env settings")
+    if set(env) not in (KEYS, KEYS | HTTP_KEYS) or (http and not HTTP_KEYS <= set(env)):
+        raise ValueError("Missing or incomplete .env settings")
+    if HTTP_KEYS <= set(env) and not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}", env["ALEXA_HTTP_GATEWAY_CONTAINER"]):
+        raise ValueError("Invalid gateway container name")
+    if not http:
+        for key in HTTP_KEYS:
+            env.pop(key, None)
     for key in ("ALEXA_MCP_IMAGE", "ALEXA_EGRESS_IMAGE"):
         if not IMAGE.fullmatch(env[key]):
             raise ValueError("Use immutable image digest or exact local image ID")
@@ -88,15 +99,23 @@ def load_env():
     return env
 
 def addresses(env):
-    return validate_networks(dict(
+    v = dict(
         private=env["ALEXA_PRIVATE_SUBNET"], outbound=env["ALEXA_EGRESS_SUBNET"],
         app=env["ALEXA_MCP_PRIVATE_IP"], proxy=env["ALEXA_PROXY_PRIVATE_IP"],
         ext=env["ALEXA_PROXY_EGRESS_IP"], gateway=env["ALEXA_EGRESS_GATEWAY"],
-        uplink=env["ALEXA_EGRESS_UPLINK"]))
+        uplink=env["ALEXA_EGRESS_UPLINK"])
+    if HTTP_KEYS <= set(env):
+        v.update(ingress=env["ALEXA_HTTP_INGRESS_SUBNET"],
+                 ingress_app=env["ALEXA_HTTP_APP_IP"],
+                 ingress_gateway=env["ALEXA_HTTP_GATEWAY_IP"])
+    return validate_networks(v)
 
 def compose(env, args, **kw):
+    files = ["-f", str(STACK / "AlexaEgress.yml")]
+    if HTTP_KEYS <= set(env):
+        files += ["-f", str(STACK / "AlexaEgress.http.yml")]
     return cmd(DOCKER + ["compose", "--project-name", PROJECT,
-        "--env-file", str(CONFIG / ".env"), "-f", str(STACK / "AlexaEgress.yml")] + args,
+        "--env-file", str(CONFIG / ".env"), *files] + args,
         env={**ENV, **env}, **kw)
 
 def project_containers():
@@ -142,6 +161,94 @@ def collect_networks(v):
             raise RuntimeError("DNS destination conflicts with blocked route")
     return tuple(str(n) for n in ipaddress.collapse_addresses(existing))
 
+def validate_ingress(env, v, app=None, gateway_id=None):
+    """External ingress is pre-created and attached to exactly one trusted gateway."""
+    gw = js(DOCKER + ["inspect", "--type", "container", env["ALEXA_HTTP_GATEWAY_CONTAINER"]])[0]
+    h, c = gw["HostConfig"], gw["Config"]
+    if (not gw["State"]["Running"] or gw["Name"] != "/" + env["ALEXA_HTTP_GATEWAY_CONTAINER"]
+            or (gateway_id is not None and gw["Id"] != gateway_id)
+            or h["Privileged"] or h.get("CapAdd") or "ALL" not in (h.get("CapDrop") or [])
+            or not h["ReadonlyRootfs"] or "no-new-privileges:true" not in (h.get("SecurityOpt") or [])
+            or h.get("NetworkMode") == "host"
+            or not re.fullmatch(r"[1-9][0-9]*(?::[0-9]+)?", c["User"])
+            or any(m.get("Source", "").endswith("/docker.sock") for m in gw.get("Mounts", []))):
+        raise RuntimeError("Unexpected gateway identity or security configuration")
+    network = js(DOCKER + ["network", "inspect", INGRESS_NETWORK])[0]
+    if (network["Driver"] != "bridge" or not network["Internal"] or network["EnableIPv6"]
+            or network["Options"].get("com.docker.network.bridge.name") != INGRESS_BR
+            or network["Options"].get("com.docker.network.bridge.gateway_mode_ipv4") != "isolated"
+            or {c.get("Subnet") for c in network["IPAM"]["Config"]} != {v["ingress"]}):
+        raise RuntimeError("Unexpected HTTP ingress network")
+    peers = {cid: str(ipaddress.IPv4Interface(item["IPv4Address"]).ip)
+             for cid, item in (network.get("Containers") or {}).items()}
+    expected = {gw["Id"]: v["ingress_gateway"]}
+    if app is not None:
+        app_id = js(DOCKER + ["inspect", "--type", "container", app])[0]["Id"]
+        expected[app_id] = v["ingress_app"]
+    if peers != expected:
+        raise RuntimeError("Unexpected HTTP ingress peer membership")
+    networks = gw["NetworkSettings"]["Networks"]
+    endpoint = networks.get(INGRESS_NETWORK, {})
+    if (endpoint.get("IPAddress") != v["ingress_gateway"]
+            or endpoint.get("NetworkID") != network["Id"]
+            or PROJECT + "_private" in networks or PROJECT + "_outbound" in networks):
+        raise RuntimeError("Unexpected gateway network attachment")
+    pid = gw["State"]["Pid"]
+    if pid <= 1 or os.stat(f"/proc/{pid}/ns/net").st_ino == os.stat("/proc/self/ns/net").st_ino:
+        raise RuntimeError("Invalid gateway network namespace")
+    return gw["Id"], pid
+
+
+def check_http_token(path):
+    if not path.is_absolute() or path.resolve() != path:
+        raise RuntimeError("HTTP token must be an absolute non-symlink path")
+    trusted_directory(path.parent)
+    st = path.lstat()
+    if (not stat.S_ISREG(st.st_mode) or (st.st_uid, st.st_gid) != (1000, 1000)
+            or stat.S_IMODE(st.st_mode) != 0o600 or st.st_size != 64):
+        raise RuntimeError("Unsafe HTTP token file")
+    token = path.read_text()
+    if not re.fullmatch(r"[a-f0-9]{64}", token):
+        raise RuntimeError("Invalid HTTP token format")
+    return token
+
+
+def http_ready(gateway_pid, v, token, app_process, proxy_process):
+    # The host interpreter enters only the gateway's network namespace;
+    # neither token nor response body is printed or placed in argv.
+    source = (ROOT / "http_probe.py").read_text()
+    for _ in range(20):
+        if proxy_process.poll() is not None:
+            raise RuntimeError("EGRESS_PROXY_EXITED")
+        if app_process.poll() is not None:
+            raise RuntimeError("MCP_HTTP_EXITED")
+        result = cmd(["nsenter", "--target", str(gateway_pid), "--net",
+                      "/usr/bin/python3", "-I", "-B", "-c", source,
+                      v["ingress_app"]], data=token, timeout=8, check=False)
+        if result.returncode == 0 and result.stdout.strip() == "HTTP_READY":
+            note("HTTP_BACKEND_READY: PASS")
+            return
+        if result.returncode != 10:
+            raise RuntimeError("HTTP backend rejected readiness checks")
+        time.sleep(0.25)
+    raise RuntimeError("HTTP backend readiness timeout")
+
+
+def supervise_http(app, proxy, env, v, app_id, gateway_id):
+    # HTTP has no stdin lifecycle. A failed attached process or changed
+    # gateway membership requires a new supervised launch.
+    next_check = time.monotonic() + 10
+    while True:
+        if proxy.poll() is not None:
+            raise RuntimeError("EGRESS_PROXY_EXITED")
+        if app.poll() is not None:
+            raise RuntimeError("MCP_HTTP_EXITED")
+        if time.monotonic() >= next_check:
+            validate_ingress(env, v, app_id, gateway_id)
+            next_check = time.monotonic() + 10
+        time.sleep(0.25)
+
+
 def check_auth(path):
     if not path.is_absolute() or path.resolve() != path:
         raise RuntimeError("Auth directory must be absolute and not a symlink")
@@ -176,7 +283,7 @@ def install_nft(policy, prefix=(), on_applied=None):
     if len(actual) != sum(x.startswith("add rule ") for x in policy.splitlines()):
         raise RuntimeError("Unexpected installed firewall rule count")
 
-def inspect_container(cid, expected, image_id, proxy=False):
+def inspect_container(cid, expected, image_id, proxy=False, auth_path=None, token_path=None):
     info = js(DOCKER + ["inspect", cid])[0]
     h, c, n = info["HostConfig"], info["Config"], info["NetworkSettings"]["Networks"]
     if (info["Image"] != image_id or not info["State"]["Running"] or not h["ReadonlyRootfs"]
@@ -189,10 +296,20 @@ def inspect_container(cid, expected, image_id, proxy=False):
             or {k: x["IPAddress"] for k, x in n.items()} != expected):
         raise RuntimeError("Container does not match guarded configuration")
     mounts = {m["Destination"]: m for m in info.get("Mounts", []) if m["Type"] == "bind"}
-    if set(mounts) != {"/etc/alexa-egress" if proxy else "/app/.auth"}:
+    destinations = {"/etc/alexa-egress" if proxy else "/app/.auth"}
+    if token_path is not None and not proxy:
+        destinations.add("/run/alexa-mcp-http-token")
+    if set(mounts) != destinations:
         raise RuntimeError("Unexpected bind mounts")
     if proxy and mounts["/etc/alexa-egress"]["RW"]:
         raise RuntimeError("Proxy configuration must be read only")
+    if not proxy and auth_path is not None:
+        if mounts["/app/.auth"]["Source"] != auth_path or not mounts["/app/.auth"]["RW"]:
+            raise RuntimeError("Unexpected credential mount")
+    if token_path is not None and not proxy:
+        t = mounts["/run/alexa-mcp-http-token"]
+        if t["Source"] != token_path or t["RW"]:
+            raise RuntimeError("Unexpected HTTP token mount")
     pid = info["State"]["Pid"]
     if pid <= 1 or os.stat(f"/proc/{pid}/ns/net").st_ino == os.stat("/proc/self/ns/net").st_ino:
         raise RuntimeError("Invalid container network namespace")
@@ -309,11 +426,14 @@ def main():
                         help="also test unauthenticated HTTPS to one allowed Amazon host")
     parser.add_argument("--diagnostics", action="store_true",
                         help="synthetic check only: show bounded startup diagnostics on failure")
-    parser.add_argument("--lifecycle", choices=("mcp", "stuck"),
+    parser.add_argument("--http", action="store_true", help="guarded Streamable HTTP mode")
+    parser.add_argument("--lifecycle", choices=("mcp", "stuck", "http"),
                         help="synthetic check only: run stdio lifecycle acceptance")
     args = parser.parse_args()
     if args.lifecycle and (args.mode != "check" or args.amazon):
         parser.error("--lifecycle is restricted to synthetic offline check mode")
+    if args.lifecycle and (args.http != (args.lifecycle == "http")):
+        parser.error("Select the lifecycle fixture matching the transport")
     if args.diagnostics and args.mode != "check":
         parser.error("--diagnostics is restricted to synthetic check mode")
     if os.geteuid() != 0:
@@ -327,6 +447,9 @@ def main():
         trusted_file(ROOT / name)
     for name in ("AlexaEgress.yml", "squid.conf.template", "allowed-domains.txt"):
         trusted_file(STACK / name)
+    if args.http:
+        trusted_file(ROOT / "http_probe.py")
+        trusted_file(STACK / "AlexaEgress.http.yml")
     trusted_file(CONFIG / ".env", private=True)
     trusted_directory(STATE.parent)
     STATE.mkdir(mode=0o700, exist_ok=True)
@@ -340,12 +463,15 @@ def main():
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise RuntimeError("EGRESS_SESSION_BUSY") from None
-        env = load_env()
+        env = load_env(args.http)
         v = addresses(env)
         if project_containers() or project_networks() or ("inet", TABLE) in nft_tables():
             raise RuntimeError("Existing egress resources: inspect and recover before starting")
         if any(x["ifname"] in (PRIVATE_BR, OUTBOUND_BR) for x in js(["ip", "-j", "link", "show"])):
             raise RuntimeError("Bridge name already in use")
+        gateway_id = gateway_pid = None
+        if args.http:
+            gateway_id, gateway_pid = validate_ingress(env, v)
         extra = collect_networks(v)
         image_ids = {k: cmd(DOCKER + ["image", "inspect", "--format", "{{.Id}}", env[k]]).stdout.strip()
                      for k in ("ALEXA_MCP_IMAGE", "ALEXA_EGRESS_IMAGE")}
@@ -384,7 +510,15 @@ def main():
                 env["ALEXA_MCP_AUTH_DIR"] = str(auth)
             else:
                 check_auth(Path(env["ALEXA_MCP_AUTH_DIR"]))
-            # Parse before creating any resources; no override/autoloaded Compose.
+            if args.http:
+                if args.mode == "check":
+                    token_file = temp / "synthetic-token"
+                    token_file.write_text(secrets.token_hex(32))
+                    os.chown(token_file, 1000, 1000)
+                    token_file.chmod(0o600)
+                    env["ALEXA_HTTP_TOKEN_FILE"] = str(token_file)
+                token = check_http_token(Path(env["ALEXA_HTTP_TOKEN_FILE"]))
+            # Parse before creating any resources; only the fixed explicit HTTP override.
             note("STAGE: validate Compose and install host policy")
             compose(env, ["config", "--quiet"])
             install_nft(host_policy(v, extra), on_applied=mark_host_applied)
@@ -396,8 +530,13 @@ def main():
             proxy = compose(env, ["ps", "-q", "AlexaEgress"]).stdout.strip()
             if not app or not proxy or app == proxy or len(project_containers()) != 2:
                 raise RuntimeError("Missing guarded containers")
-            app_pid = inspect_container(app, {PROJECT + "_private": v["app"]},
-                                        image_ids["ALEXA_MCP_IMAGE"])
+            expected_app = {PROJECT + "_private": v["app"]}
+            if args.http:
+                expected_app[INGRESS_NETWORK] = v["ingress_app"]
+                _, gateway_pid = validate_ingress(env, v, app, gateway_id)
+            app_pid = inspect_container(app, expected_app, image_ids["ALEXA_MCP_IMAGE"],
+                                        auth_path=env["ALEXA_MCP_AUTH_DIR"],
+                                        token_path=env.get("ALEXA_HTTP_TOKEN_FILE"))
             proxy_pid = inspect_container(proxy, {PROJECT + "_private": v["proxy"],
                               PROJECT + "_outbound": v["ext"]}, image_ids["ALEXA_EGRESS_IMAGE"], True)
             if os.stat(f"/proc/{app_pid}/ns/net").st_ino == os.stat(f"/proc/{proxy_pid}/ns/net").st_ino:
@@ -465,7 +604,7 @@ def main():
             note("DNS_PUBLIC_NO_ROUTE: " + ("YES" if no_route else "NO"))
             if not all(evidence.values()):
                 raise RuntimeError("DNS guard evidence missing")
-            if args.mode == "run" or args.lifecycle:
+            if args.mode == "run" or args.lifecycle or args.http:
                 check = cmd(DOCKER + ["exec", app, "node", "-p",
                     "process.versions.node"]).stdout.strip()
                 if tuple(map(int, check.split(".")[:2])) < (22, 21):
@@ -478,12 +617,22 @@ def main():
                     # stay alive after EOF. Never load a real auth directory.
                     command = ["node", "-e",
                         "process.stdin.resume(); setInterval(() => {}, 1000);"]
-                mcp_process = subprocess.Popen(
-                    DOCKER + ["exec", "-i", app, *command],
-                    stdin=subprocess.PIPE, stdout=None, stderr=subprocess.DEVNULL,
-                    bufsize=0, env=ENV)
-                note("Guarded MCP session started; stdout reserved for MCP.")
-                supervise(mcp_process, squid_process)
+                if args.http:
+                    mcp_process = subprocess.Popen(
+                        DOCKER + ["exec", app, *command],
+                        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL, env=ENV)
+                    http_ready(gateway_pid, v, token, mcp_process, squid_process)
+                    note("Guarded HTTP session started")
+                    if args.mode == "run" or args.lifecycle:
+                        supervise_http(mcp_process, squid_process, env, v, app, gateway_id)
+                else:
+                    mcp_process = subprocess.Popen(
+                        DOCKER + ["exec", "-i", app, *command],
+                        stdin=subprocess.PIPE, stdout=None, stderr=subprocess.DEVNULL,
+                        bufsize=0, env=ENV)
+                    note("Guarded MCP session started; stdout reserved for MCP.")
+                    supervise(mcp_process, squid_process)
         finally:
             # Defer repeated termination signals during bounded cleanup.
             # Remove the host guard only after verified project removal.
