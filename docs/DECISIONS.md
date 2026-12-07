@@ -321,7 +321,33 @@ the stable 1.0.1 release; do not mark the 1.0.0 acceptance record as
 approval of a different version. Keep 1.0.0 as rollback. Reconcile the
 separate Egress draft after the correction; allocate its ADR number then.
 
-## ADR-013 — Separate guarded egress component
+## ADR-013 — Optional native Streamable HTTP
+
+**Date:** 2026-12-07 · **Status:** Implemented candidate; validation and live acceptance pending.
+
+Keep stdio as the default. Add an explicit read-only HTTP mode with the
+existing SDK, stateless JSON responses and one request-local MCP server
+per POST. All handlers share the existing lazy Alexa connection and
+process shutdown signal. No extra dependency, Docker socket or transport
+sidecar. Sessionless operation is appropriate for the existing tools;
+no unsolicited notifications or resumable streams. Limit request body,
+connections and concurrent HTTP requests. Disconnected clients can leave
+an upstream operation running; the HTTP cap is not an upstream rate limit.
+
+Require a private file containing a 256-bit hex backend bearer token,
+validate Host and reject browser Origin headers. Do not publish backend
+ports. A dedicated internal Docker network connects only the gateway
+and this backend; the existing outbound bridge is not an egress allowlist.
+Gateway client authentication, authorization, TLS or loopback transport,
+egress enforcement and real integration must be verified before access
+by agents. Use one credential writer; never run stdio and HTTP together.
+
+**Acceptance:** offline HTTP SDK handshake, tool inventory, missing auth,
+negative security checks, concurrent requests, shutdown and existing CI.
+Then reviewed gateway configuration, real device and routine reads, and
+supervised credential reuse/renewal. No automatic publication.
+
+## ADR-014 — Separate guarded egress component
 
 **Date:** 2026-11-27 · **Status:** Implementation draft; stable application
 baseline revised to the published shutdown-fix RC; new supervisor acceptance pending.
@@ -377,6 +403,39 @@ and natural renewal through the guarded path, interruption/recovery tests
 and resource review. No deployment, stable egress release, or autonomous
 agent access is authorized by reconciliation. Remaining stable-image
 renewal observation does not block independent egress development.
+
+## ADR-015 — Guarded HTTP ingress (development stage)
+
+**Date:** 2026-12-07 · **Status:** Proposed; policy generator and synthetic
+unit tests only. Not a runnable HTTP egress deployment.
+
+Reconcile the independent draft with current develop and the published
+1.1.0-rc.1 candidate, preserving the existing stdio mode. Use the same
+application digest for regression CI, not a new release. Prior stdio
+acceptance does not cover HTTP.
+
+HTTP requires a third, isolated ingress bridge with exactly the trusted
+gateway and the application's distinct ingress address. The namespace
+policy must allow only gateway-initiated TCP 3001 and established replies;
+the application must not initiate connections on this ingress network.
+Keep the existing private proxy-only TCP 3128 path and explicit DNS drops.
+Never attach the proxy to the gateway network. Both host and namespace
+rules must be scoped and default-deny within guarded interfaces.
+
+The next implementation must verify exact network membership, peer identity,
+mounts, source/destination addresses and application listener binding,
+guard-before-process startup, failure cleanup and rollback. Use a separate
+HTTP supervisor; do not treat stdin EOF as HTTP lifecycle control. No
+automatic restart, and do not release guards until the application is
+stopped and its network attachments are removed. A trusted host manager
+must control startup; ordinary Compose up must not start an unguarded app.
+
+The maintainer requires persistent AgentGateway SQLite. Supervised
+initialize/list with the new frontend access-log filter false kept both
+request log tables unchanged. Retain the database; verify log privacy
+again for real calls before autonomous access. Keep any future metadata-only
+audit policy separate and tested. No live credentials or private inventory
+in CI, logs or repository.
 
 ## How to update this record
 

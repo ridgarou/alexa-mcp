@@ -4,7 +4,7 @@
  * periodic work and let existing callbacks drain naturally. A stuck handle
  * must not keep an authenticated container alive indefinitely.
  */
-export function installShutdown(session: AbortController, closeTransport: () => Promise<void>): void {
+export function installShutdown(session: AbortController, closeTransport: () => Promise<void>, watchStdin = true): void {
   let closing = false;
   function shutdown(code: number): void {
     if (closing) return;
@@ -23,9 +23,11 @@ export function installShutdown(session: AbortController, closeTransport: () => 
     });
   }
 
-  process.stdin.once("end", () => shutdown(0));
-  process.stdin.once("close", () => shutdown(0));
-  process.stdin.once("error", () => shutdown(1));
+  if (watchStdin) {
+    process.stdin.once("end", () => shutdown(0));
+    process.stdin.once("close", () => shutdown(0));
+    process.stdin.once("error", () => shutdown(1));
+  }
   process.once("SIGINT", () => shutdown(130));
   process.once("SIGTERM", () => shutdown(143));
 }

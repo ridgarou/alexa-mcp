@@ -44,8 +44,9 @@ capabilities, non-root users, no restart and bounded resources.
 
 Linux amd64, rootful local Docker Engine 28+ (isolated bridge support),
 Compose 2.33.1+ (gateway priority), Python 3, nftables, iproute2 and nsenter.
-Node 22.21+ with native proxy support. The initial reviewed application baseline is the published 1.0.1-rc.1 candidate
-(Node 22), pinned to its immutable digest in .env.example.
+Node 22.21+ with native proxy support. The current draft CI baseline is the published 1.1.0-rc.1 candidate
+(Node 22), pinned to its immutable digest in .env.example. The launcher
+still supports only stdio; HTTP policy generation is not a deployment.
 The launcher requires root and must live in a root-owned directory whose
 ancestors are not group/world writable. Never expose this script, Docker
 socket, root SSH or arbitrary command execution to agents. Review all files
@@ -70,11 +71,11 @@ Pull and verify the exact published application image before using the launcher.
 The launcher never pulls images or builds at runtime.
 
 ```sh
-docker pull --platform linux/amd64 ghcr.io/ridgarou/alexa-mcp@sha256:52f989c09e95748e4c853c5db705a0ba6b3b642e7394078b68b979f7e7228862
-docker image inspect --format 'Version={{index .Config.Labels "org.opencontainers.image.version"}} Revision={{index .Config.Labels "org.opencontainers.image.revision"}}' ghcr.io/ridgarou/alexa-mcp@sha256:52f989c09e95748e4c853c5db705a0ba6b3b642e7394078b68b979f7e7228862
+docker pull --platform linux/amd64 ghcr.io/ridgarou/alexa-mcp@sha256:c7b6e6e90a315bf73587fd8139d157aea59fa326e58d0db34865513765bf1e71
+docker image inspect --format 'Version={{index .Config.Labels "org.opencontainers.image.version"}} Revision={{index .Config.Labels "org.opencontainers.image.revision"}}' ghcr.io/ridgarou/alexa-mcp@sha256:c7b6e6e90a315bf73587fd8139d157aea59fa326e58d0db34865513765bf1e71
 ```
 
-Expect version 1.0.0 and revision `1b45d5dd20d2543eeb89a6968d1b19128d38fdf5`.
+Expect version 1.1.0-rc.1 and revision `cb4a803f6056c1df7500c0d915fb2443f47796ba`.
 The normal stable installation remains independent and available for rollback.
 The egress component is not included in the published 1.0.0 application image.
 
@@ -132,7 +133,7 @@ sudo install -m 0600 /etc/alexa-egress-manager/.env.example /etc/alexa-egress-ma
 sudoedit /etc/alexa-egress-manager/.env
 ```
 
-Set the reviewed app digest (the example uses the published 1.0.1-rc.1 candidate),
+Set the reviewed app digest (the example uses the published 1.1.0-rc.1 candidate),
 proxy image ID, selected physical uplink, auth directory and disjoint
 IPv4 networks. Check existing Docker/Podman subnets and all host routes.
 The launcher rejects overlaps. The Spain-specific locale and exact

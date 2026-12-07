@@ -62,3 +62,12 @@ No claim of zero DNS leakage or verified hostile-client containment until
 the tests pass on the target host. Synthetic negative probes alone do not
 prove all bypasses impossible. Add host-specific positive control listeners,
 DNS observation and fault injection before stable acceptance.
+
+## Proposed HTTP extension (not deployed)
+
+A separate ingress bridge admits only the trusted gateway's TCP connection
+to the app's ingress address on 3001, and established responses. The app
+retains a default-deny namespace and cannot initiate new ingress connections.
+This requires exact peer membership checks and gateway identity, separate
+startup/lifecycle supervision and runtime probes before enabling HTTP.
+The policy generator tests are not evidence of deployed enforcement.

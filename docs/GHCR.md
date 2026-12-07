@@ -2,6 +2,16 @@
 
 ## Published releases and candidates
 
+### 1.1.0-rc.1 (HTTP candidate)
+
+- Published 2026-12-07 (11:02 UTC), source commit [`cb4a803f6056c1df7500c0d915fb2443f47796ba`](https://github.com/ridgarou/alexa-mcp/commit/cb4a803f6056c1df7500c0d915fb2443f47796ba).
+- [Manual publication workflow 47805851378](https://github.com/ridgarou/alexa-mcp/actions/runs/47805851378) passed.
+- Tag: `ghcr.io/ridgarou/alexa-mcp:1.1.0-rc.1`.
+- Immutable image: `ghcr.io/ridgarou/alexa-mcp@sha256:c7b6e6e90a315bf73587fd8139d157aea59fa326e58d0db34865513765bf1e71`.
+- Linux amd64 child manifest: `sha256:b78dce87e3912083ad1987adcd37e40978a40163ffb07f7a54b031cd188cceb7`.
+- 35/35 tests, synthetic HTTP and stdio checks, Compose isolation, zero npm vulnerabilities; Trivy: 46 high findings without available fixes, zero critical and zero fixable findings. Registry push and authenticated manifest inspection passed.
+- Initial supervised live inventory and gateway compatibility for four permitted tools and negative authorization checks passed on 2026-12-07; see [AgentGateway acceptance](AGENTGATEWAY.md). Anonymous-pull verification, live-call log privacy, renewal and egress acceptance remain pending; supervised initialize/list log suppression passed. This is not a stable release.
+
 ### 1.0.0 (current stable)
 
 - Published 2026-11-27 (18:34 UTC), source commit [`1b45d5dd20d2543eeb89a6968d1b19128d38fdf5`](https://github.com/ridgarou/alexa-mcp/commit/1b45d5dd20d2543eeb89a6968d1b19128d38fdf5).

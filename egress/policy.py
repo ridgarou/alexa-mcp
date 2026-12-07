@@ -5,6 +5,7 @@ import re
 TABLE = "alexa_guard"
 PRIVATE_BR = "br-alexa-priv"
 OUTBOUND_BR = "br-alexa-egress"
+INGRESS_BR = "br-alexa-mcp"
 DNS = ("1.1.1.1", "1.0.0.1")
 # Deliberately conservative; public globally routed IPv4 only.
 BLOCKED = (
@@ -34,11 +35,31 @@ def validate_networks(values):
         if addr not in net or addr in (net.network_address, net.broadcast_address):
             raise ValueError("Invalid container address")
     if not IFACE.fullmatch(values["uplink"]) or values["uplink"] in (
-        PRIVATE_BR, OUTBOUND_BR, "lo"
+        PRIVATE_BR, OUTBOUND_BR, INGRESS_BR, "lo"
     ):
         raise ValueError("Invalid uplink")
-    return {**values, "private": str(private), "outbound": str(outbound),
-            "app": str(app), "proxy": str(proxy), "ext": str(ext), "gateway": str(gw)}
+    result = {**values, "private": str(private), "outbound": str(outbound),
+              "app": str(app), "proxy": str(proxy), "ext": str(ext), "gateway": str(gw)}
+    ingress_keys = {"ingress", "ingress_app", "ingress_gateway"}
+    present = ingress_keys.intersection(values)
+    if present:
+        if present != ingress_keys:
+            raise ValueError("Incomplete HTTP ingress settings")
+        ingress = ipaddress.IPv4Network(values["ingress"])
+        if ingress.overlaps(private) or ingress.overlaps(outbound) or not any(
+            ingress.subnet_of(ipaddress.IPv4Network(r)) for r in
+            ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+        ):
+            raise ValueError("Ingress must be a disjoint RFC1918 subnet")
+        ia, ig = (ipaddress.IPv4Address(values[k]) for k in
+                  ("ingress_app", "ingress_gateway"))
+        if ia == ig or any(x not in ingress or x in
+                           (ingress.network_address, ingress.broadcast_address)
+                           for x in (ia, ig)):
+            raise ValueError("Invalid ingress peer addresses")
+        result.update(ingress=str(ingress), ingress_app=str(ia),
+                      ingress_gateway=str(ig))
+    return result
 
 def validate_domains(text):
     domains = text.splitlines()
@@ -60,12 +81,22 @@ def host_policy(v, extra=()):
     a, p, e, u = (v[k] for k in ("app", "proxy", "ext", "uplink"))
     blocked = blocked_set(extra)
     dns = ", ".join(DNS)
+    ingress_input = ""
+    ingress_forward = ""
+    if "ingress" in v:
+        ia, ig = v["ingress_app"], v["ingress_gateway"]
+        ingress_input = f'add rule inet {TABLE} input iifname "{INGRESS_BR}" counter drop\n'
+        ingress_forward = f"""add rule inet {TABLE} forward iifname "{INGRESS_BR}" oifname "{INGRESS_BR}" ip saddr {ig} ip daddr {ia} tcp dport 3001 ct state new,established return
+add rule inet {TABLE} forward iifname "{INGRESS_BR}" oifname "{INGRESS_BR}" ip saddr {ia} ip daddr {ig} tcp sport 3001 ct state established return
+add rule inet {TABLE} forward iifname "{INGRESS_BR}" counter drop
+add rule inet {TABLE} forward oifname "{INGRESS_BR}" counter drop
+"""
     return f"""create table inet {TABLE}
 add set inet {TABLE} blocked4 {{ type ipv4_addr; flags interval; elements = {{ {blocked} }}; }}
 add chain inet {TABLE} input {{ type filter hook input priority -10; policy accept; }}
 add rule inet {TABLE} input iifname {{ "{PRIVATE_BR}", "{OUTBOUND_BR}" }} counter drop
-add chain inet {TABLE} forward {{ type filter hook forward priority -10; policy accept; }}
-add rule inet {TABLE} forward iifname "{PRIVATE_BR}" oifname "{PRIVATE_BR}" ip saddr {a} ip daddr {p} tcp dport 3128 return
+{ingress_input}add chain inet {TABLE} forward {{ type filter hook forward priority -10; policy accept; }}
+{ingress_forward}add rule inet {TABLE} forward iifname "{PRIVATE_BR}" oifname "{PRIVATE_BR}" ip saddr {a} ip daddr {p} tcp dport 3128 return
 add rule inet {TABLE} forward iifname "{PRIVATE_BR}" oifname "{PRIVATE_BR}" ip saddr {p} ip daddr {a} tcp sport 3128 ct state established return
 add rule inet {TABLE} forward iifname "{PRIVATE_BR}" counter drop
 add rule inet {TABLE} forward oifname "{PRIVATE_BR}" counter drop
@@ -98,6 +129,12 @@ def namespace_policy(v, proxy=False, extra=()):
             f"add rule inet {TABLE} output ip saddr {a} ip daddr {p} tcp dport 3128 accept",
             f"add rule inet {TABLE} input ip saddr {p} ip daddr {a} tcp sport 3128 ct state established accept",
         ]
+        if "ingress" in v:
+            ia, ig = v["ingress_app"], v["ingress_gateway"]
+            lines += [
+                f"add rule inet {TABLE} input ip saddr {ig} ip daddr {ia} tcp dport 3001 ct state new,established accept",
+                f"add rule inet {TABLE} output ip saddr {ia} ip daddr {ig} tcp sport 3001 ct state established accept",
+            ]
     else:
         blocked = blocked_set(extra)
         dns = ", ".join(DNS)

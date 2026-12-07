@@ -41,13 +41,13 @@ jobs:
         run: |
           set -euo pipefail
           APP_REF="$(sed -n 's/^ALEXA_MCP_IMAGE=//p' egress/.env.example)"
-          test "$APP_REF" = 'ghcr.io/ridgarou/alexa-mcp@sha256:538273eb99b540d597b5e9d318a3132f17a245e3553f1fe57b402ceced304707'
+          test "$APP_REF" = 'ghcr.io/ridgarou/alexa-mcp@sha256:c7b6e6e90a315bf73587fd8139d157aea59fa326e58d0db34865513765bf1e71'
           DOCKER_CONFIG="$(mktemp -d)"
           export DOCKER_CONFIG
           trap 'rm -rf "$DOCKER_CONFIG"' EXIT
           docker --host unix:///var/run/docker.sock pull --platform linux/amd64 "$APP_REF"
-          test "$(docker --host unix:///var/run/docker.sock image inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "$APP_REF")" = '1.0.1-rc.1'
-          test "$(docker --host unix:///var/run/docker.sock image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$APP_REF")" = '5943f0a4f91e9b12e4300506528d9409091bbbfe'
+          test "$(docker --host unix:///var/run/docker.sock image inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "$APP_REF")" = '1.1.0-rc.1'
+          test "$(docker --host unix:///var/run/docker.sock image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$APP_REF")" = 'cb4a803f6056c1df7500c0d915fb2443f47796ba'
           test "$(docker --host unix:///var/run/docker.sock image inspect --format '{{.Os}}/{{.Architecture}}' "$APP_REF")" = 'linux/amd64'
           docker --host unix:///var/run/docker.sock image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$APP_REF" | grep -Fx "$APP_REF"
           echo 'CANDIDATE_IMAGE_IDENTITY: PASS'

@@ -239,6 +239,10 @@ reauthentication only when required.
 
 ## Connect an MCP client
 
+The default remains stdio. The published 1.1.0-rc.1 candidate adds optional
+native read-only Streamable HTTP; see [AgentGateway integration](docs/AGENTGATEWAY.md).
+The published 1.0.0 image does not support HTTP.
+
 ### Launch command
 
 Run the server on demand:
@@ -508,6 +512,8 @@ component, installation prerequisites, threat model and acceptance tests.
 The provisional baseline is published 1.0.1-rc.1. Prior manager supervised
 host inventory and closure passed; new supervisor acceptance and natural
 renewal remain pending. No stable egress release or autonomous access.
+
+The HTTP egress extension is under development; do not deploy it yet.
 
 ## Unreleased lifecycle correction
 
