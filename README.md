@@ -239,6 +239,10 @@ reauthentication only when required.
 
 ## Connect an MCP client
 
+The default remains stdio. The unreleased 1.1.0 candidate adds optional
+native read-only Streamable HTTP; see [AgentGateway integration](docs/AGENTGATEWAY.md).
+The published 1.0.0 image does not support HTTP.
+
 ### Launch command
 
 Run the server on demand:
