@@ -33,7 +33,7 @@ jobs:
       - name: Static policy tests
         run: |
           python3 -m unittest discover -s egress -p 'test_*.py' -v
-          python3 -m py_compile egress/run.py egress/policy.py egress/install.py egress/supervisor.py egress/test_lifecycle.py
+          python3 -m py_compile egress/run.py egress/policy.py egress/install.py egress/supervisor.py egress/test_lifecycle.py egress/test_http_ingress.py
           sh -n egress/alexa-egress-manager
           node --check egress/probe.mjs
           node --check egress/readiness.mjs
@@ -112,6 +112,7 @@ jobs:
             exit 1
           fi
           sudo python3 -I -B /root/alexa-egress-ci/test_lifecycle.py
+          sudo python3 -I -B /root/alexa-egress-ci/test_http_ingress.py "$APP"
       - name: Scan proxy runtime
         if: always() && !cancelled()
         run: |
