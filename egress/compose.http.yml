@@ -1,0 +1,24 @@
+# Only selected by the trusted manager. Still starts inert sleep placeholders.
+services:
+  AlexaMCP:
+    environment:
+      ALEXA_MCP_TRANSPORT: streamable-http
+      ALEXA_MCP_HTTP_HOST: "0.0.0.0"
+      ALEXA_MCP_HTTP_PORT: "3001"
+      ALEXA_MCP_HTTP_ALLOWED_HOSTS: "alexa-mcp,alexa-mcp:3001"
+      ALEXA_MCP_HTTP_TOKEN_FILE: /run/alexa-mcp-http-token
+    volumes:
+      - type: bind
+        source: ${ALEXA_HTTP_TOKEN_FILE:?Private backend token file required}
+        target: /run/alexa-mcp-http-token
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      ingress:
+        ipv4_address: ${ALEXA_HTTP_APP_IP:?HTTP ingress application address required}
+        aliases: [alexa-mcp]
+networks:
+  ingress:
+    external: true
+    name: alexa-mcp-ingress
