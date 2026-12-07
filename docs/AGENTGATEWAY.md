@@ -1,13 +1,12 @@
 # Optional AgentGateway integration (candidate)
 
-The published 1.0.0 image is stdio only. Use a reviewed 1.1.0 candidate
-digest after CI and explicit publication. Stop any stdio/auth writer.
+The published 1.0.0 image is stdio only. The 1.1.0-rc.1 image passed CI and manual publication; see [GHCR](GHCR.md) for its immutable digest. Host acceptance remains pending. Stop any stdio/auth writer.
 Do not use the auth override with HTTP mode.
 
 1. Create a dedicated Docker network: `docker network create --internal mcp_backend`.
 2. On the host, create a private directory and generate a backend secret
    without printing it:
-   `umask 077; openssl rand -hex 32 > /private/path/backend-token`.
+   `umask 077; openssl rand -hex 32 | tr -d '\\n' > /private/path/backend-token`.
    Use an actual existing private directory, mode 0700, and a file readable
    by the AlexaMCP UID 1000 and the gateway's configured UID. Prefer both
    services running as the same UID, or separate private copies. File mode
