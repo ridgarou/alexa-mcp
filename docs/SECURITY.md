@@ -107,3 +107,12 @@ when available on the default branch; base digests and the pinned dependency
 patch still need review. No automatic deployment, automatic image publishing, paid runner or auto-merge
 is enabled. Release publication uses a manual workflow on main only, with an additional stable acceptance gate.
 See [GHCR publication](GHCR.md).
+
+## Optional HTTP candidate
+
+Explicit HTTP mode rejects write-enabled startup, requires a private backend
+bearer token file, checks Host, rejects Origin and bounds HTTP requests.
+Do not publish its port or give a client the backend token. Gateway ingress
+must independently authenticate and authorize clients; a trusted backend key
+alone does not protect an exposed gateway. Keep request/response logging
+and private inventory storage restricted. See docs/AGENTGATEWAY.md.

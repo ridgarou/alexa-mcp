@@ -7,6 +7,10 @@ container release versions are tracked separately.
 
 ## [Unreleased]
 
+### Added
+
+- Prepare 1.1.0-rc.1: opt-in native stateless Streamable HTTP, private bearer token, Host/Origin checks, bounded requests, shared Alexa connection and read-only enforcement. Preserve default stdio and lifecycle fixes. Gateway/egress and live acceptance are pending.
+
 ### Fixed
 
 - Prepare 1.0.1-rc.1: stop the upstream Alexa remote on MCP stdio EOF or termination signals, including pending initialization and late callbacks. Bound stuck process shutdown to a 10-second failure deadline without changing renewal intervals, read-only tools or dependencies.
