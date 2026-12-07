@@ -512,6 +512,10 @@ def main():
             # Config files are readable only inside the explicit read-only mount.
             config = temp / "config"
             config.mkdir(mode=0o755)
+            # systemd UMask=0077 must not block the unprivileged Squid user.
+            # Only this generated, non-secret read-only bind mount is traversable;
+            # its session parent remains private (0700).
+            config.chmod(0o755)
             domains = validate_domains((STACK / "allowed-domains.txt").read_text())
             (config / "allowed-domains.txt").write_text("\n".join(domains) + "\n")
             squid = (STACK / "squid.conf.template").read_text()

@@ -7,6 +7,8 @@ container release versions are tracked separately.
 
 ## [Unreleased]
 
+- Normalize only the generated non-secret Squid configuration mount to mode 0755, independently of the service umask. A restrictive systemd UMask=0077 previously prevented the non-root proxy from traversing this directory. Exercise the full guarded HTTP manager under umask 077 in CI; keep the private session parent and credentials unchanged.
+
 - Reconcile the experimental egress draft with the published 1.1.0-rc.1 application baseline. Add guarded HTTP ingress, root-managed startup and supervision, an upgrade procedure preserving local settings, synthetic isolation and fault tests, and initial supervised guarded HTTP host acceptance. Permanent boot configuration, resource review and natural renewal remain pending; no new application image.
 
 - Document the supervised AgentGateway 1.7.0 integration, exact internal Host compatibility and four successful live read checks and negative authorization checks; retain pending security and renewal gates. Documentation only, no image change.

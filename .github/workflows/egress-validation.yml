@@ -119,7 +119,7 @@ jobs:
           fi
           sudo python3 -I -B /root/alexa-egress-ci/test_lifecycle.py
           sudo python3 -I -B /root/alexa-egress-ci/test_http_ingress.py "$APP"
-          sudo python3 -I -B /root/alexa-egress-ci/test_http_manager.py "$APP"
+          sudo /bin/sh -ec 'umask 077; exec /usr/bin/python3 -I -B /root/alexa-egress-ci/test_http_manager.py "$1"' sh "$APP"
       - name: Scan proxy runtime
         if: always() && !cancelled()
         run: |
