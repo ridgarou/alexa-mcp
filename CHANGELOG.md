@@ -7,7 +7,7 @@ container release versions are tracked separately.
 
 ## [Unreleased]
 
-- Reconcile the experimental egress draft with the published 1.1.0-rc.1 application baseline. Add optional guarded HTTP ingress rule generation and synthetic validation; launcher integration and host acceptance are pending.
+- Reconcile the experimental egress draft with the published 1.1.0-rc.1 application baseline. Add guarded HTTP ingress, root-managed startup and supervision, an upgrade procedure preserving local settings, synthetic isolation and fault tests, and initial supervised guarded HTTP host acceptance. Permanent boot configuration, resource review and natural renewal remain pending; no new application image.
 
 - Document the supervised AgentGateway 1.7.0 integration, exact internal Host compatibility and four successful live read checks and negative authorization checks; retain pending security and renewal gates. Documentation only, no image change.
 

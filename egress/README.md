@@ -46,7 +46,7 @@ Linux amd64, rootful local Docker Engine 28+ (isolated bridge support),
 Compose 2.33.1+ (gateway priority), Python 3, nftables, iproute2 and nsenter.
 Node 22.21+ with native proxy support. The current draft CI baseline is the published 1.1.0-rc.1 candidate
 (Node 22), pinned to its immutable digest in .env.example. The launcher
-still supports only stdio; HTTP policy generation is not a deployment.
+supports both guarded stdio and explicit HTTP, with separate lifecycle supervision.
 The launcher requires root and must live in a root-owned directory whose
 ancestors are not group/world writable. Never expose this script, Docker
 socket, root SSH or arbitrary command execution to agents. Review all files
@@ -58,7 +58,7 @@ does not change global firewall policies or enable nftables.service.
 From a reviewed repository checkout:
 
 ```sh
-docker build --pull -t local/alexa-egress:reviewed egress
+docker build --no-cache --pull -t local/alexa-egress:reviewed egress
 docker image inspect --format '{{.Id}}' local/alexa-egress:reviewed
 ```
 
@@ -291,7 +291,7 @@ A destination allowlist is not a method/path allowlist. CONNECT does not
 inspect Amazon requests or guarantee a read-only Amazon account. See the
 [threat model](THREAT_MODEL.md) before considering it a security boundary.
 
-## Guarded HTTP mode (candidate; host acceptance pending)
+## Guarded HTTP mode (candidate; initial supervised acceptance passed)
 
 Do not run the HTTP Compose override manually. The manager now accepts
 `check --http --amazon` (synthetic credentials/token, one allowed TLS check)
@@ -327,4 +327,88 @@ active guarded resources, backs up the replaced files and local .env under
 reuse an obsolete image reference. It neither runs Docker services nor
 changes any firewall rules. Stop the old AlexaMCP
 before using real credentials. Do not start the old and guarded services
-together. Do not deploy this candidate before CI and host acceptance.
+together. The supervised acceptance below does not authorize unattended agent access.
+
+### Guarded HTTP host acceptance (2026-12-07)
+
+The maintainer reported the following on the exact manager revision
+[d95c5e4](https://github.com/ridgarou/alexa-mcp/commit/d95c5e49f98618cedaaed3878a0f2eae7c88da16),
+using the immutable published 1.1.0-rc.1 application and AgentGateway 1.7.0:
+
+- Both [application CI](https://github.com/ridgarou/alexa-mcp/actions/runs/47815819346)
+  and [egress CI](https://github.com/ridgarou/alexa-mcp/actions/runs/47815819412)
+  passed, including upgrade preservation, HTTP authentication, reverse
+  connection denial, other-peer denial, proxy failure and targeted cleanup.
+- A locally cached proxy build initially had six fixable high findings
+  (two OpenSSL CVEs across three packages). Rebuilding with no cache
+  resolved these; fresh host scan: 53 high, zero critical, zero fixable.
+  The local build is not reproducible from the base digest alone.
+- The manager refused to launch while a legacy container still had
+  writable credential access. Cleanup passed; the old writer was
+  subsequently stopped before the guarded launch.
+- Host startup passed all 15 negative probes, kernel DNS evidence,
+  unauthenticated verified Amazon TLS, backend HTTP readiness and
+  successful supervised gateway initialization.
+- Real device, smart-home inventory and routine list calls succeeded
+  through the complete guarded chain with the stored session. SQLite
+  request and payload table counts remained unchanged. No inventory
+  contents, counts, tokens or private network settings are recorded here.
+
+These results establish initial supervised guarded HTTP acceptance, not
+stable release approval, indefinite session reliability or autonomous
+agent authorization. Natural renewal, permanent boot configuration,
+host shutdown/recovery and idle resource review remain pending. Do not
+force renewal or repeat live inventory merely to record documentation.
+
+### Optional persistent systemd service (operator-managed)
+
+After supervised acceptance, persist the external ingress attachment and
+static gateway IP in the gateway's Compose file, removing its old
+unguarded backend-network attachment. Preserve the existing SQLite mount,
+gateway authentication and loopback port. Configure gateway restart
+`unless-stopped` if boot startup is desired. Keep the legacy standalone
+AlexaMCP disabled and stopped, with configuration available for rollback.
+
+Stop the transient guarded manager first and confirm its scoped resources
+and guard table are removed before recreating the gateway. Never start the
+legacy credential writer and guarded service together. The ingress network
+is externally managed; do not remove it during ordinary gateway recreation.
+
+Example operator-owned unit for a gateway container named AgentGateway:
+
+```ini
+[Unit]
+Description=Guarded Alexa MCP HTTP service
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+UMask=0077
+ExecStartPre=/usr/bin/timeout 90s /bin/sh -ec "until /usr/bin/docker inspect --type container --format '{{.State.Running}}' AgentGateway 2>/dev/null | /usr/bin/grep -qx true; do /usr/bin/sleep 2; done"
+ExecStart=/usr/local/sbin/alexa-egress-manager run --http
+Restart=no
+KillMode=mixed
+TimeoutStartSec=110s
+TimeoutStopSec=150s
+SuccessExitStatus=143 SIGTERM
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Install as /etc/systemd/system/alexa-egress.service, verify with
+systemd-analyze verify, daemon-reload, then enable and start it. The bounded
+pre-start wait checks only that Docker has started the gateway; the manager
+enforces peer identity and all other launch gates. Type=simple reports
+active before the actual guarded readiness marker. Normal starts retain
+the negative isolation probes, but do not require a separate positive
+Amazon probe. KillMode=mixed lets the main manager perform cleanup on
+SIGTERM before systemd kills remaining children after its timeout.
+Restart=no intentionally fails closed on a proxy exit, changed gateway
+identity or failed guard; investigate rather than blindly retry.
+Stop the manager before gateway recreation or updates, then start it again.
+If cleanup is incomplete, use the documented targeted recovery and never
+remove active guards. This example has not yet been accepted on the live
+host as a permanent unit.

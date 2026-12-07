@@ -509,11 +509,12 @@ settings unchanged for normal operation.
 
 See [egress/README.md](egress/README.md) for the separate guarded Squid
 component, installation prerequisites, threat model and acceptance tests.
-The provisional baseline is published 1.0.1-rc.1. Prior manager supervised
-host inventory and closure passed; new supervisor acceptance and natural
-renewal remain pending. No stable egress release or autonomous access.
+The provisional baseline is published 1.1.0-rc.1. Guarded HTTP manager CI
+and initial supervised host isolation, TLS and inventory passed. Permanent
+boot configuration, resource review and natural renewal remain pending.
+No stable egress release or autonomous access.
 
-The HTTP egress extension is under development; do not deploy it yet.
+Use the guarded manager only within the reviewed supervised deployment scope.
 
 ## Unreleased lifecycle correction
 

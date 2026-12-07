@@ -75,7 +75,7 @@ Four concurrent HTTP requests, 64 KiB body limit, bounded connections.
 The shared Alexa connection initializes lazily and retains its normal
 refresh timer until process shutdown. Interrupted upstream calls cannot
 all be cancelled. Supervised gateway compatibility has been demonstrated for the four listed
-read tools only. Full security acceptance and egress enforcement remain pending.
+read tools only. Full security acceptance remains pending; initial guarded HTTP host acceptance has since passed.
 
 ## Initial supervised host evidence (2026-12-07)
 
@@ -98,12 +98,12 @@ Published 1.1.0-rc.1 with AgentGateway 1.7.0:
 - No inventory, routine details, credential bytes or private host
   topology are included in this public evidence.
 
-Remaining gates: verification of log privacy for live tool responses, longer-duration lifecycle and natural renewal,
-digest/anonymous-pull acceptance where required, and enforced egress.
-The experimental egress manager currently assumes a stdio session with
-no HTTP ingress. Its host and namespace policies must be reviewed and
-adapted for a dedicated gateway connection before HTTP use. Do not
-attach the gateway to its outbound network or grant agents root access.
+Subsequent guarded HTTP host acceptance passed, including live-call log
+privacy. See [egress acceptance](../egress/README.md). Longer-duration
+lifecycle, permanent boot configuration, resource review, natural renewal
+and client/UI security review remain pending. CI verified anonymous pull
+of the pinned candidate. Do not attach the gateway to the proxy outbound
+network or grant agents root access.
 
 ### Persistent database and access-log privacy (supervised check)
 
@@ -130,3 +130,7 @@ request_logs and request_log_payloads counts unchanged before and after.
 This verifies suppression for that test, not all possible live tool
 responses, other telemetry sinks or prior stored data. Keep SQLite private;
 do not delete existing records without separate approval.
+
+Subsequent real device, smart-home and routine list calls through the
+guarded HTTP chain also left both SQLite request log tables unchanged.
+This verifies those calls, not every possible future telemetry path.

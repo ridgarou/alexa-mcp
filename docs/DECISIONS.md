@@ -406,8 +406,8 @@ renewal observation does not block independent egress development.
 
 ## ADR-015 — Guarded HTTP ingress (development stage)
 
-**Date:** 2026-12-07 · **Status:** Candidate implementation; isolated HTTP rules passed synthetic CI;
-manager HTTP integration and host acceptance require new validation.
+**Date:** 2026-12-07 · **Status:** Candidate implementation; manager CI and initial supervised guarded HTTP
+host acceptance passed. Permanent startup, natural renewal and resource review pending.
 
 Reconcile the independent draft with current develop and the published
 1.1.0-rc.1 candidate, preserving the existing stdio mode. Use the same
@@ -436,6 +436,29 @@ request log tables unchanged. Retain the database; verify log privacy
 again for real calls before autonomous access. Keep any future metadata-only
 audit policy separate and tested. No live credentials or private inventory
 in CI, logs or repository.
+
+## ADR-016 — Optional boot-managed guarded HTTP service
+
+**Date:** 2026-12-07 · **Status:** Proposed operator configuration; live permanent unit acceptance pending.
+
+Initial guarded HTTP acceptance passed on the maintainer's host; see
+[egress acceptance](../egress/README.md). Keep the existing application
+candidate, private credentials, SQLite and gateway client authorization.
+Avoid repeating unrelated live Amazon tests or forcing token renewal.
+
+For always-on HTTP, an operator-managed systemd unit may start the
+root-controlled manager after Docker and the trusted gateway. Keep the
+legacy writer disabled. Persist the external isolated ingress attachment
+and exact gateway address in the gateway Compose configuration. No
+automatic restart of the guarded manager on failure. Preserve existing
+fail-closed checks, apply guards before starting processes, and allow the
+main manager time to clean up on shutdown. This refines ADR-014's
+on-demand-only operating model without changing default stdio behavior.
+Do not start unguarded containers via Compose or Watchtower.
+
+Verify permanent startup, cleanup/recovery and resource usage separately.
+No autonomous agent access or stable publication is implied. Observe
+natural credential renewal when due without forcing it.
 
 ## How to update this record
 
