@@ -321,6 +321,32 @@ the stable 1.0.1 release; do not mark the 1.0.0 acceptance record as
 approval of a different version. Keep 1.0.0 as rollback. Reconcile the
 separate Egress draft after the correction; allocate its ADR number then.
 
+## ADR-013 — Optional native Streamable HTTP
+
+**Date:** 2026-12-07 · **Status:** Implemented candidate; validation and live acceptance pending.
+
+Keep stdio as the default. Add an explicit read-only HTTP mode with the
+existing SDK, stateless JSON responses and one request-local MCP server
+per POST. All handlers share the existing lazy Alexa connection and
+process shutdown signal. No extra dependency, Docker socket or transport
+sidecar. Sessionless operation is appropriate for the existing tools;
+no unsolicited notifications or resumable streams. Limit request body,
+connections and concurrent HTTP requests. Disconnected clients can leave
+an upstream operation running; the HTTP cap is not an upstream rate limit.
+
+Require a private file containing a 256-bit hex backend bearer token,
+validate Host and reject browser Origin headers. Do not publish backend
+ports. A dedicated internal Docker network connects only the gateway
+and this backend; the existing outbound bridge is not an egress allowlist.
+Gateway client authentication, authorization, TLS or loopback transport,
+egress enforcement and real integration must be verified before access
+by agents. Use one credential writer; never run stdio and HTTP together.
+
+**Acceptance:** offline HTTP SDK handshake, tool inventory, missing auth,
+negative security checks, concurrent requests, shutdown and existing CI.
+Then reviewed gateway configuration, real device and routine reads, and
+supervised credential reuse/renewal. No automatic publication.
+
 ## How to update this record
 
 Use the next ADR number. Include date, status, context, decision, rationale,

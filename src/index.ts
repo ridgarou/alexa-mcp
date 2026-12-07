@@ -16,10 +16,20 @@ import { writeRoutine, setRoutineEnabled, type TriggerSpec } from "./routines.js
 import { flattenAppliances, collectRoutineTargets } from "./util.js";
 import { createDeviceStateQuery } from "./device-state.js";
 import { installShutdown } from "./shutdown.js";
+import { startHttp } from "./http.js";
 
 const queryDeviceState = createDeviceStateQuery();
 
+const mode = process.env.ALEXA_MCP_TRANSPORT ?? "stdio";
+if (mode !== "stdio" && mode !== "streamable-http") {
+  console.error("[alexa-mcp] Invalid transport configuration.");
+  process.exit(1);
+}
 const ALLOW_WRITE = process.env.ALEXA_MCP_ALLOW_WRITE === "1";
+if (mode === "streamable-http" && ALLOW_WRITE) {
+  console.error("[alexa-mcp] HTTP transport requires read-only mode.");
+  process.exit(1);
+}
 
 // -- Lazy Alexa singleton ---------------------------------------------------
 const session = new AbortController();
@@ -68,6 +78,7 @@ function fail(msg: string) {
 }
 
 const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
+function createServer(): McpServer {
 const server = new McpServer({ name: "alexa-mcp", version });
 
 // -- Read tools -------------------------------------------------------------
@@ -1064,6 +1075,9 @@ if (ALLOW_WRITE) {
   );
 }
 
+return server;
+}
+
 function hint(e: any): string {
   // Do not pass raw dependency errors to MCP clients: they may contain account data.
   if (e?.message === NO_AUTH || e?.message === RELOGIN_REQUIRED) {
@@ -1072,17 +1086,19 @@ function hint(e: any): string {
   return "Alexa request failed. Details suppressed.";
 }
 
-const transport = new StdioServerTransport();
-// Register before connecting so EOF or signals during startup are handled.
-installShutdown(session, () => server.close());
 try {
-  await server.connect(transport);
+  if (mode === "streamable-http") {
+    const http = await startHttp(createServer);
+    installShutdown(session, () => http.close(), false);
+  } else {
+    const server = createServer();
+    const transport = new StdioServerTransport();
+    installShutdown(session, () => server.close());
+    await server.connect(transport);
+  }
+  console.error(`[alexa-mcp] ready (transport=${mode}, write=${ALLOW_WRITE ? "ON" : "off"}).`);
 } catch {
   session.abort();
   console.error("[alexa-mcp] Transport initialization failed. Details suppressed.");
   process.exitCode = 1;
 }
-console.error(
-  `[alexa-mcp] ready (write=${ALLOW_WRITE ? "ON" : "off"}). ` +
-    `${ALLOW_WRITE ? "" : "Set ALEXA_MCP_ALLOW_WRITE=1 for trigger/delete tools."}`,
-);

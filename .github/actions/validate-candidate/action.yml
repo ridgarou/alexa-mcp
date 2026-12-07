@@ -47,6 +47,22 @@ runs:
         docker compose -f compose.yml config --format json > /tmp/compose.json
         docker compose -f compose.yml -f compose.auth.yml config --format json > /tmp/compose-auth.json
         python3 -c 'import json; a=json.load(open("/tmp/compose.json"))["services"]["AlexaMCP"]; b=json.load(open("/tmp/compose-auth.json"))["services"]["AlexaMCP"]; assert not a.get("ports"); assert b["ports"][0]["host_ip"]=="127.0.0.1"; assert a["read_only"]'
+    - name: Check HTTP Compose isolation
+      shell: bash
+      run: |
+        ALEXA_MCP_HTTP_TOKEN_FILE=/tmp/synthetic-backend-token docker compose -f compose.yml -f compose.http.yml config --format json > /tmp/compose-http.json
+        python3 - <<'PY'
+        import json
+        c = json.load(open("/tmp/compose-http.json"))
+        a = c["services"]["AlexaMCP"]
+        assert not a.get("ports") and a["read_only"]
+        assert not a.get("stdin_open") and a["environment"]["ALEXA_MCP_ALLOW_WRITE"] == "0"
+        assert a["environment"]["ALEXA_MCP_TRANSPORT"] == "streamable-http"
+        assert set(a["networks"]) == {"alexa_net", "mcp_backend"}
+        assert c["networks"]["mcp_backend"]["external"]
+        token = next(v for v in a["volumes"] if v["target"] == "/run/alexa-mcp-http-token")
+        assert token["read_only"] and not token["bind"]["create_host_path"]
+        PY
     - name: Scan runtime image
       shell: bash
       run: |

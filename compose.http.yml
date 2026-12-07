@@ -1,0 +1,25 @@
+# Explicit HTTP mode only. Never combine with compose.auth.yml.
+services:
+  AlexaMCP:
+    stdin_open: false
+    environment:
+      ALEXA_MCP_TRANSPORT: streamable-http
+      ALEXA_MCP_HTTP_HOST: "0.0.0.0"
+      ALEXA_MCP_HTTP_PORT: "3001"
+      ALEXA_MCP_HTTP_ALLOWED_HOSTS: "alexa-mcp:3001,localhost:3001,127.0.0.1:3001"
+      ALEXA_MCP_HTTP_TOKEN_FILE: /run/alexa-mcp-http-token
+    volumes:
+      - type: bind
+        source: ${ALEXA_MCP_HTTP_TOKEN_FILE:?Set private backend token file path}
+        target: /run/alexa-mcp-http-token
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      mcp_backend:
+        aliases:
+          - alexa-mcp
+networks:
+  mcp_backend:
+    external: true
+    name: ${ALEXA_MCP_BACKEND_NETWORK:-mcp_backend}
