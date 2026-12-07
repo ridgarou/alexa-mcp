@@ -10,7 +10,7 @@
 - Immutable image: `ghcr.io/ridgarou/alexa-mcp@sha256:c7b6e6e90a315bf73587fd8139d157aea59fa326e58d0db34865513765bf1e71`.
 - Linux amd64 child manifest: `sha256:b78dce87e3912083ad1987adcd37e40978a40163ffb07f7a54b031cd188cceb7`.
 - 35/35 tests, synthetic HTTP and stdio checks, Compose isolation, zero npm vulnerabilities; Trivy: 46 high findings without available fixes, zero critical and zero fixable findings. Registry push and authenticated manifest inspection passed.
-- Anonymous pull, supervised live inventory, real gateway compatibility, renewal and egress acceptance are pending. This is not a stable release.
+- Initial supervised live inventory and gateway compatibility for four permitted tools passed on 2026-12-07; see [AgentGateway acceptance](AGENTGATEWAY.md). Anonymous-pull verification, full negative authorization evidence, log privacy, renewal and egress acceptance remain pending. This is not a stable release.
 
 ### 1.0.0 (current stable)
 

@@ -1,12 +1,12 @@
 # Optional AgentGateway integration (candidate)
 
-The published 1.0.0 image is stdio only. The 1.1.0-rc.1 image passed CI and manual publication; see [GHCR](GHCR.md) for its immutable digest. Host acceptance remains pending. Stop any stdio/auth writer.
+The published 1.0.0 image is stdio only. The 1.1.0-rc.1 image passed CI and manual publication; see [GHCR](GHCR.md) for its immutable digest. Initial supervised host integration passed on 2026-12-07; full acceptance remains pending (see below). Stop any stdio/auth writer.
 Do not use the auth override with HTTP mode.
 
 1. Create a dedicated Docker network: `docker network create --internal mcp_backend`.
 2. On the host, create a private directory and generate a backend secret
    without printing it:
-   `umask 077; openssl rand -hex 32 | tr -d '\\n' > /private/path/backend-token`.
+   `umask 077; printf %s "$(openssl rand -hex 32)" > /private/path/backend-token`.
    Use an actual existing private directory, mode 0700, and a file readable
    by the AlexaMCP UID 1000 and the gateway's configured UID. Prefer both
    services running as the same UID, or separate private copies. File mode
@@ -18,20 +18,40 @@ Do not use the auth override with HTTP mode.
 4. Add the same external mcp_backend network to AgentGateway, with no
    other untrusted containers on that network. Mount the backend token
    read-only at /run/alexa-mcp-http-token in AgentGateway as well.
-5. The gateway target configuration (verify against the installed gateway
-   schema; do not replace unrelated settings):
+5. AgentGateway 1.7.0 uses a backend authority rewrite that may omit
+   the port from the Host header. With this version, explicitly include
+   both `alexa-mcp` and `alexa-mcp:3001` in
+   `ALEXA_MCP_HTTP_ALLOWED_HOSTS` (keep the existing loopback entries).
+   Do not use wildcard hosts or disable Origin validation. A backend
+   header modifier alone did not resolve the observed 403. The following
+   MCP route configuration was used on the supervised host; replace the
+   placeholder with a SHA-256 hash of a separate random client token
+   (no trailing newline). Preserve unrelated configuration:
 
 ```yaml
 mcp:
+  policies:
+    apiKey:
+      mode: strict
+      keys:
+        - keyHash: "sha256:<client-token-sha256>"
+    mcpAuthorization:
+      rules:
+        - 'mcp.tool.name == "alexa_list_devices"'
+        - 'mcp.tool.name == "alexa_list_smarthome_devices"'
+        - 'mcp.tool.name == "alexa_list_routines"'
+        - 'mcp.tool.name == "alexa_get_routine"'
   targets:
     - name: alexa
       mcp:
         host: http://alexa-mcp:3001/mcp
       policies:
+        requestHeaderModifier:
+          set:
+            host: "alexa-mcp:3001"
         backendAuth:
           key:
-            value:
-              file: /run/alexa-mcp-http-token
+            file: /run/alexa-mcp-http-token
 ```
 
 6. Before starting AlexaMCP, restrict the gateway host publication to
@@ -54,5 +74,36 @@ existing protocol handling. Client sessions at the gateway are separate.
 Four concurrent HTTP requests, 64 KiB body limit, bounded connections.
 The shared Alexa connection initializes lazily and retains its normal
 refresh timer until process shutdown. Interrupted upstream calls cannot
-all be cancelled. No claim of live compatibility or egress enforcement
-until acceptance checks complete.
+all be cancelled. Supervised gateway compatibility has been demonstrated for the four listed
+read tools only. Full security acceptance and egress enforcement remain pending.
+
+## Initial supervised host evidence (2026-12-07)
+
+Published 1.1.0-rc.1 with AgentGateway 1.7.0:
+
+- Both containers running; gateway host port bound to loopback, no
+  published AlexaMCP port, dedicated internal backend network with two
+  attached containers.
+- Missing client token rejected with HTTP 401.
+- Authenticated initialize and tools/list succeeded; initialized
+  notification returned HTTP 202. Exactly four approved tools listed.
+- All four approved live read operations succeeded with stored credentials,
+  including retrieval of one existing routine and matching its ID.
+- Direct invocation of a tool outside the allowlist was rejected with
+  HTTP 400. The exact client error was not retained by the test script.
+  AgentGateway v1.7.0's `Error::external_message` intentionally maps
+  authorization denial to `unknown resource`. Check that exact message
+  in a repeat denial-only test; do not infer authorization from a generic
+  400 response alone.
+- Credential file retained mode 0600 and UID/GID 1000:1000 after tests.
+  File metadata changed; this is not proof of natural periodic renewal.
+- No inventory, routine details, credential bytes or private host
+  topology are included in this public evidence.
+
+Remaining gates: precise negative-call result, verification of gateway
+request log privacy, longer-duration lifecycle and natural renewal,
+digest/anonymous-pull acceptance where required, and enforced egress.
+The experimental egress manager currently assumes a stdio session with
+no HTTP ingress. Its host and namespace policies must be reviewed and
+adapted for a dedicated gateway connection before HTTP use. Do not
+attach the gateway to its outbound network or grant agents root access.

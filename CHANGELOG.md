@@ -7,6 +7,8 @@ container release versions are tracked separately.
 
 ## [Unreleased]
 
+- Document the supervised AgentGateway 1.7.0 integration, exact internal Host compatibility and four successful live read checks; retain pending security and renewal gates. Documentation only, no image change.
+
 ## [1.1.0-rc.1] - 2026-12-07
 
 - Published 2026-12-07 (11:02 UTC), source commit [`cb4a803f6056c1df7500c0d915fb2443f47796ba`](https://github.com/ridgarou/alexa-mcp/commit/cb4a803f6056c1df7500c0d915fb2443f47796ba).
