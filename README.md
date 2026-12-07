@@ -505,6 +505,17 @@ settings unchanged for normal operation.
 - Authentication logs are suppressed and the Compose logging driver is
   disabled; no real account data belongs in GitHub Actions or issue reports.
 
+## Experimental egress component
+
+See [egress/README.md](egress/README.md) for the separate guarded Squid
+component, installation prerequisites, threat model and acceptance tests.
+The provisional baseline is published 1.1.0-rc.1. Guarded HTTP manager CI
+and initial supervised host isolation, TLS and inventory passed. Permanent
+boot configuration, resource review and natural renewal remain pending.
+No stable egress release or autonomous access.
+
+Use the guarded manager only within the reviewed supervised deployment scope.
+
 ## Unreleased lifecycle correction
 
 The published 1.0.0 image passed guarded inventory, but a supervised session
