@@ -319,6 +319,12 @@ membership change ends the session and removes the guarded containers
 before the firewall. No automatic restart or system service is installed.
 
 Existing installation directories require a reviewed upgrade; the fresh
-installer intentionally refuses to overwrite them. Stop the old AlexaMCP
+installer intentionally refuses to overwrite them. From a reviewed root-owned
+staging directory, run `python3 -I -B upgrade.py` only with the guarded
+manager stopped. It verifies the existing installation and lock, refuses
+active guarded resources, backs up the replaced files and local .env under
+/var/backups, and preserves the actual .env. Review the new example; do not
+reuse an obsolete image reference. It neither runs Docker services nor
+changes any firewall rules. Stop the old AlexaMCP
 before using real credentials. Do not start the old and guarded services
 together. Do not deploy this candidate before CI and host acceptance.

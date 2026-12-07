@@ -213,7 +213,7 @@ def check_http_token(path):
     return token
 
 
-def http_ready(gateway_pid, v, token, app_process, proxy_process):
+def http_ready(app_pid, gateway_pid, v, token, app_process, proxy_process):
     # The host interpreter enters only the gateway's network namespace;
     # neither token nor response body is printed or placed in argv.
     source = (ROOT / "http_probe.py").read_text()
@@ -222,6 +222,11 @@ def http_ready(gateway_pid, v, token, app_process, proxy_process):
             raise RuntimeError("EGRESS_PROXY_EXITED")
         if app_process.poll() is not None:
             raise RuntimeError("MCP_HTTP_EXITED")
+        listening = cmd(["nsenter", "--target", str(app_pid), "--net",
+                         "ss", "-H", "-ltn", "sport", "=", ":3001"]).stdout
+        if not any("0.0.0.0:3001" in line.split() for line in listening.splitlines()):
+            time.sleep(0.25)
+            continue
         result = cmd(["nsenter", "--target", str(gateway_pid), "--net",
                       "/usr/bin/python3", "-I", "-B", "-c", source,
                       v["ingress_app"]], data=token, timeout=8, check=False)
@@ -306,10 +311,25 @@ def inspect_container(cid, expected, image_id, proxy=False, auth_path=None, toke
     if not proxy and auth_path is not None:
         if mounts["/app/.auth"]["Source"] != auth_path or not mounts["/app/.auth"]["RW"]:
             raise RuntimeError("Unexpected credential mount")
-    if token_path is not None and not proxy:
-        t = mounts["/run/alexa-mcp-http-token"]
-        if t["Source"] != token_path or t["RW"]:
-            raise RuntimeError("Unexpected HTTP token mount")
+    if not proxy:
+        settings = dict(item.split("=", 1) for item in c["Env"] if "=" in item)
+        if settings.get("ALEXA_MCP_ALLOW_WRITE") != "0" or settings.get("NODE_USE_ENV_PROXY") != "1":
+            raise RuntimeError("Unexpected application security settings")
+        if token_path is not None:
+            t = mounts["/run/alexa-mcp-http-token"]
+            if t["Source"] != token_path or t["RW"]:
+                raise RuntimeError("Unexpected HTTP token mount")
+            expected_http = {
+                "ALEXA_MCP_TRANSPORT": "streamable-http",
+                "ALEXA_MCP_HTTP_HOST": "0.0.0.0",
+                "ALEXA_MCP_HTTP_PORT": "3001",
+                "ALEXA_MCP_HTTP_ALLOWED_HOSTS": "alexa-mcp,alexa-mcp:3001",
+                "ALEXA_MCP_HTTP_TOKEN_FILE": "/run/alexa-mcp-http-token",
+            }
+            if any(settings.get(k) != val for k, val in expected_http.items()):
+                raise RuntimeError("Unexpected HTTP environment")
+        elif settings.get("ALEXA_MCP_TRANSPORT", "stdio") != "stdio":
+            raise RuntimeError("Unexpected stdio environment")
     pid = info["State"]["Pid"]
     if pid <= 1 or os.stat(f"/proc/{pid}/ns/net").st_ino == os.stat("/proc/self/ns/net").st_ino:
         raise RuntimeError("Invalid container network namespace")
@@ -622,7 +642,7 @@ def main():
                         DOCKER + ["exec", app, *command],
                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                         stderr=subprocess.DEVNULL, env=ENV)
-                    http_ready(gateway_pid, v, token, mcp_process, squid_process)
+                    http_ready(app_pid, gateway_pid, v, token, mcp_process, squid_process)
                     note("Guarded HTTP session started")
                     if args.mode == "run" or args.lifecycle:
                         supervise_http(mcp_process, squid_process, env, v, app, gateway_id)

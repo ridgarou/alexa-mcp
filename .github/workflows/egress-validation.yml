@@ -33,7 +33,7 @@ jobs:
       - name: Static policy tests
         run: |
           python3 -m unittest discover -s egress -p 'test_*.py' -v
-          python3 -m py_compile egress/run.py egress/policy.py egress/install.py egress/supervisor.py egress/test_lifecycle.py egress/test_http_ingress.py egress/http_probe.py egress/test_http_manager.py
+          python3 -m py_compile egress/run.py egress/policy.py egress/install.py egress/supervisor.py egress/test_lifecycle.py egress/test_http_ingress.py egress/http_probe.py egress/test_http_manager.py egress/upgrade.py
           sh -n egress/alexa-egress-manager
           node --check egress/probe.mjs
           node --check egress/readiness.mjs
@@ -104,6 +104,12 @@ jobs:
               -e "s|^ALEXA_EGRESS_UPLINK=.*|ALEXA_EGRESS_UPLINK=$UPLINK|" \
               egress/.env.example | sudo tee /etc/alexa-egress-manager/.env >/dev/null
           sudo chmod 600 /etc/alexa-egress-manager/.env
+          # Exercise the supported upgrade path, preserving private settings.
+          ENV_BEFORE="$(sudo sha256sum /etc/alexa-egress-manager/.env)"
+          sudo rm /opt/alexa-egress-manager/http_probe.py
+          sudo python3 -I -B /root/alexa-egress-ci/upgrade.py
+          test "$(sudo sha256sum /etc/alexa-egress-manager/.env)" = "$ENV_BEFORE"
+          sudo cmp /opt/alexa-egress-manager/http_probe.py egress/http_probe.py
           sudo /usr/local/sbin/alexa-egress-manager check --diagnostics
           test -z "$(docker ps -aq --filter label=com.docker.compose.project=alexa-egress)"
           test -z "$(docker network ls -q --filter label=com.docker.compose.project=alexa-egress)"

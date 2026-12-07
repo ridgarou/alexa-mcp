@@ -78,3 +78,10 @@ during the supervised session. This is not a continuous policy-integrity
 monitor. A root or Docker administrator can still change topology or
 guards; no arbitrary agent access to the host manager is permitted.
 The gateway's other networks remain outside the egress component scope.
+
+The upgrade path runs only from a reviewed root-controlled staging directory
+with the same exclusive session lock. It refuses active guarded resources,
+preserves local settings and creates private backups of replaced files.
+It does not protect against privileged concurrent mutation or power loss
+during a multi-file upgrade. Review backups and recover before launching
+after an interrupted upgrade.
